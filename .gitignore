@@ -39,6 +39,8 @@ dist/
 dist-ssr/
 build/
 .vite/
+playwright-report/
+test-results/
 
 # Logs
 logs/

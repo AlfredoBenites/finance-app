@@ -22,8 +22,9 @@ FIXED_TS = "2026-01-01T00:00:00+00:00"
 
 
 class _Result:
-    def __init__(self, data):
+    def __init__(self, data, count=None):
         self.data = data
+        self.count = count
 
 
 class _Query:
@@ -34,6 +35,7 @@ class _Query:
         self._table = table
         self._op = "select"
         self._payload = None
+        self._count = None
         self._eq = []
         self._like = []  # (col, needle) ANDed
         self._or = []  # list of OR-groups, each a list of (col, needle)
@@ -48,9 +50,10 @@ class _Query:
         self._payload = record
         return self
 
-    def update(self, changes):
+    def update(self, changes, *, count=None):
         self._op = "update"
         self._payload = changes
+        self._count = count
         return self
 
     def delete(self):
@@ -147,7 +150,10 @@ class _Query:
         if self._op == "update":
             for row in matched:
                 row.update(self._payload)
-            return _Result(list(matched))
+            return _Result(
+                list(matched)[: database.PAGE_SIZE],
+                count=len(matched) if self._count == "exact" else None,
+            )
         if self._op == "delete":
             for row in matched:
                 rows.remove(row)
