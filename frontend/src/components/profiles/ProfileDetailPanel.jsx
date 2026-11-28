@@ -197,23 +197,27 @@ export default function ProfileDetailPanel({
                 ))}
               </div>
             </div>
-            <div className="space-y-2">
-              <p className="text-sm text-muted">
-                {loading || unpaidCount == null
-                  ? "Unpaid transaction count unavailable."
-                  : `${unpaidCount} unpaid transaction${unpaidCount === 1 ? "" : "s"}`}
-              </p>
-              <Button
-                variant="green"
-                onClick={onReimburseAll}
-                disabled={loading || !unpaidCount || reimbursing}
-              >
-                {reimbursing ? "Marking as reimbursed…" : "Mark all as reimbursed"}
-              </Button>
+            <div className="border-t border-border pt-4 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 text-xs text-muted">
+                  {loading || unpaidCount == null
+                    ? "Unpaid transaction count unavailable."
+                    : `${unpaidCount} unpaid transaction${unpaidCount === 1 ? "" : "s"}`}
+                </p>
+                <Button
+                  variant="green"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={onReimburseAll}
+                  disabled={loading || !unpaidCount || reimbursing}
+                >
+                  {reimbursing ? "Marking as reimbursed…" : "Mark all as reimbursed"}
+                </Button>
+              </div>
               {reimbursementError && <div role="alert"><Banner tone="danger">{reimbursementError}</Banner></div>}
               {reimbursementMessage && <p className="text-sm text-green" role="status">{reimbursementMessage}</p>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 border-t border-border pt-4">
               {!p.is_primary && (
                 <Button variant="primary" onClick={onMakePrimary} title="Mark this profile as you">
                   This is me
