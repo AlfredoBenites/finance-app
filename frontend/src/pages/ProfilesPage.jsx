@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { profilesApi, sharesApi, bucketsApi, creditCardsApi } from "../api/client";
 import { writeStatement } from "../statement";
+import { todayLocal } from "../format";
 import { useSettings } from "../settings/SettingsContext";
 import {
   PageHeader,
@@ -31,6 +32,11 @@ export default function ProfilesPage() {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [shares, setShares] = useState([]);
   const [shareEmail, setShareEmail] = useState("");
+  const detailRequest = useRef(0);
+  const reimbursementInFlight = useRef(false);
+  const [reimbursing, setReimbursing] = useState(false);
+  const [reimbursementError, setReimbursementError] = useState(null);
+  const [reimbursementMessage, setReimbursementMessage] = useState(null);
 
   async function loadProfiles() {
     try {
@@ -48,24 +54,60 @@ export default function ProfilesPage() {
   const bucketName = (id) => buckets.find((b) => b.id === id)?.name ?? "—";
 
   async function openDetail(profile) {
+    const requestId = ++detailRequest.current;
     setDetailId(profile.id);
     setDetailOpen(true);
     setSummary(null);
     setShares([]);
     setShareEmail("");
     setError(null);
+    setReimbursementError(null);
+    setReimbursementMessage(null);
     setSummaryLoading(true);
     try {
       const [summaryData, shareList] = await Promise.all([
         profilesApi.summary(profile.id),
         sharesApi.listForProfile(profile.id),
       ]);
+      if (requestId !== detailRequest.current) return;
       setSummary(summaryData);
       setShares(shareList);
     } catch (e) {
+      if (requestId !== detailRequest.current) return;
       setError(e.message);
     } finally {
-      setSummaryLoading(false);
+      if (requestId === detailRequest.current) setSummaryLoading(false);
+    }
+  }
+
+  async function handleReimburseAll() {
+    if (!detailId || summaryLoading || !summary || reimbursementInFlight.current) return;
+    const unpaidCount = summary.transactions.filter((t) => !t.is_paid_back).length;
+    if (!unpaidCount) return;
+    if (!window.confirm(
+      `Mark all ${unpaidCount} unpaid transaction${unpaidCount === 1 ? "" : "s"} for ${summary.profile.name} as reimbursed with today's date?`
+    )) return;
+
+    const requestId = detailRequest.current;
+    reimbursementInFlight.current = true;
+    setReimbursing(true);
+    setReimbursementError(null);
+    setReimbursementMessage(null);
+    try {
+      const result = await profilesApi.reimburseAll(detailId, todayLocal());
+      if (requestId !== detailRequest.current) return;
+      setReimbursementMessage(
+        `Marked ${result.updated_count} transaction${result.updated_count === 1 ? "" : "s"} as reimbursed.`
+      );
+      // Invalidate the old count even if refreshing the summary fails.
+      setSummary(null);
+      const refreshed = await profilesApi.summary(detailId);
+      if (requestId === detailRequest.current) setSummary(refreshed);
+    } catch (e) {
+      if (requestId === detailRequest.current) setReimbursementError(e.message);
+    } finally {
+      reimbursementInFlight.current = false;
+      setReimbursing(false);
     }
   }
 
@@ -252,6 +294,10 @@ export default function ProfilesPage() {
         onStatement={downloadStatement}
         statementLang={statementLang}
         onSetStatementLang={setStatementLang}
+        onReimburseAll={handleReimburseAll}
+        reimbursing={reimbursing}
+        reimbursementError={reimbursementError}
+        reimbursementMessage={reimbursementMessage}
         onDelete={handleDelete}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}

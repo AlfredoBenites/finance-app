@@ -1,8 +1,13 @@
 """Pydantic request/response models for profiles."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from pydantic import BaseModel
+
+
+class ProfileReimbursement(BaseModel):
+    # The browser supplies today's local date, matching individual reimbursements.
+    paid_back_date: date
 
 
 class ProfileCreate(BaseModel):

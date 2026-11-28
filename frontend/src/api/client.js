@@ -89,6 +89,9 @@ export const profilesApi = {
   summary: (id) => request(`/api/profiles/${id}/summary`),
   statement: (id) => request(`/api/profiles/${id}/statement`),
   makePrimary: (id) => request(`/api/profiles/${id}/make-primary`, { method: "POST" }),
+  reimburseAll: (id, paidBackDate) => request(`/api/profiles/${id}/reimburse-all`, {
+    method: "POST", body: JSON.stringify({ paid_back_date: paidBackDate }),
+  }),
   cashbackRedirected: () => request("/api/profiles/cashback-redirected"),
 };
 

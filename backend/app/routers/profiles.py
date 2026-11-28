@@ -14,7 +14,7 @@ from app.database import supabase, fetch_all
 from app.db_errors import is_foreign_key_violation
 from app.services import calculations as calc
 
-from app.models.profile import Profile, ProfileCreate, ProfileUpdate
+from app.models.profile import Profile, ProfileCreate, ProfileReimbursement, ProfileUpdate
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
@@ -162,6 +162,30 @@ def make_primary(profile_id: str, user_id: str = Depends(get_current_user_id)):
         .execute()
     )
     return result.data[0]
+
+
+@router.post("/{profile_id}/reimburse-all")
+def reimburse_all(
+    profile_id: str,
+    payload: ProfileReimbursement,
+    user_id: str = Depends(get_current_user_id),
+):
+    """Record reimbursement only; do not pay the bank or move any money."""
+    get_profile(profile_id, user_id)  # Shared/read-only profiles are not owned.
+    result = (
+        supabase.table("transactions")
+        .update(
+            {"is_paid_back": True, "paid_back_date": payload.paid_back_date.isoformat()},
+            count="exact",
+        )
+        .eq("owner_id", user_id)
+        .eq("profile_id", profile_id)
+        .eq("is_paid_back", False)
+        .execute()
+    )
+    # Exact count avoids PostgREST's response row cap. A single filtered update
+    # also preserves rows already reimbursed when the action is confirmed.
+    return {"updated_count": result.count}
 
 
 @router.get("/{profile_id}/summary")

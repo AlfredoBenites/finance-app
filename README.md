@@ -107,11 +107,11 @@ A few problems that were more interesting than they first looked:
   manual override as an escape hatch.
 - **Money math you can trust.** Calculations run in integer cents to avoid
   floating-point drift, live in pure, separately tested functions, and are
-  covered by a backend test suite (140 tests).
+  covered by a backend test suite (149 tests).
 
 ## Getting started
 
-**Prerequisites:** Node 18+, Python 3.11+, and a Supabase project.
+**Prerequisites:** Node 20+, Python 3.11+, and a Supabase project.
 
 ### 1. Database
 
@@ -147,8 +147,18 @@ App runs at `http://localhost:5173`.
 
 ```bash
 cd backend
-pytest tests -q      # 140 tests: auth, ownership, calculations, endpoints
+pytest tests -q      # 149 tests: auth, ownership, calculations, endpoints
 ```
+
+The profiles reimbursement browser checks use synthetic sessions and mocked APIs:
+
+```bash
+cd frontend
+npx playwright install chromium   # first run only
+npm test
+```
+
+To use an installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its path.
 
 ## Project structure
 

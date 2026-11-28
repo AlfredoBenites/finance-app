@@ -1,4 +1,4 @@
-import { SlideOver, StatCard, Button, Amount, Field, Select, Input, cn } from "../ui";
+import { SlideOver, StatCard, Button, Amount, Banner, Field, Select, Input, cn } from "../ui";
 
 // One "name … amount" row for the by-card breakdowns.
 function CardRow({ name, children }) {
@@ -39,11 +39,16 @@ export default function ProfileDetailPanel({
   onStatement,
   statementLang,
   onSetStatementLang,
+  onReimburseAll,
+  reimbursing,
+  reimbursementError,
+  reimbursementMessage,
   onDelete,
   open,
   onClose,
 }) {
   const p = profile;
+  const unpaidCount = summary?.transactions.filter((t) => !t.is_paid_back).length;
   const others = (profiles || []).filter((x) => x.id !== p?.id);
   const redirectName = p?.cashback_to_profile_id
     ? others.find((x) => x.id === p.cashback_to_profile_id)?.name
@@ -58,8 +63,10 @@ export default function ProfileDetailPanel({
     >
       {p && (
         <div className="space-y-5">
-          {loading || !summary ? (
+          {loading ? (
             <p className="text-sm text-muted">Loading summary…</p>
+          ) : !summary ? (
+            <p className="text-sm text-muted">Summary unavailable. Reopen this profile to try again.</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
@@ -190,7 +197,27 @@ export default function ProfileDetailPanel({
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="border-t border-border pt-4 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 text-xs text-muted">
+                  {loading || unpaidCount == null
+                    ? "Unpaid transaction count unavailable."
+                    : `${unpaidCount} unpaid transaction${unpaidCount === 1 ? "" : "s"}`}
+                </p>
+                <Button
+                  variant="green"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={onReimburseAll}
+                  disabled={loading || !unpaidCount || reimbursing}
+                >
+                  {reimbursing ? "Marking as reimbursed…" : "Mark all as reimbursed"}
+                </Button>
+              </div>
+              {reimbursementError && <div role="alert"><Banner tone="danger">{reimbursementError}</Banner></div>}
+              {reimbursementMessage && <p className="text-sm text-green" role="status">{reimbursementMessage}</p>}
+            </div>
+            <div className="flex items-center gap-2 border-t border-border pt-4">
               {!p.is_primary && (
                 <Button variant="primary" onClick={onMakePrimary} title="Mark this profile as you">
                   This is me
