@@ -12,6 +12,10 @@ const STRINGS = {
     generated: "Generated",
     totalOwed: "Total still owed",
     cashback: "Cashback earned",
+    cashbackAvailable: "Cashback available",
+    cashbackRedeemed: "Cashback redeemed",
+    cashbackHistory: "Cashback redemption history",
+    cashbackFooter: "Cashback redemptions are recorded separately and do not reduce the amount owed.",
     date: "Date",
     merchant: "Merchant",
     category: "Category",
@@ -26,6 +30,10 @@ const STRINGS = {
     generated: "Generado",
     totalOwed: "Total pendiente",
     cashback: "Cashback ganado",
+    cashbackAvailable: "Cashback disponible",
+    cashbackRedeemed: "Cashback canjeado",
+    cashbackHistory: "Historial de canjes de cashback",
+    cashbackFooter: "Los canjes de cashback se registran por separado y no reducen el monto adeudado.",
     date: "Fecha",
     merchant: "Comercio",
     category: "Categoría",
@@ -119,9 +127,13 @@ function colorLookup(cards) {
 export function writeStatement(win, s, lang = "en", extras = {}) {
   const t = STRINGS[lang] || STRINGS.en;
   const colorOf = colorLookup(extras.cards);
-  // Cashback is optional: the line only prints when the caller passes a number.
-  const cashbackNum = Number(extras.cashback);
-  const cashback = extras.cashback == null || !Number.isFinite(cashbackNum) ? null : cashbackNum;
+  // Prefer the fresh statement payload over a potentially stale panel summary.
+  const earnedValue = s.cashback_earned ?? extras.cashback;
+  const cashbackNum = Number(earnedValue);
+  const cashback = earnedValue == null || !Number.isFinite(cashbackNum) ? null : cashbackNum;
+  const redeemed = Number(s.cashback_redeemed) || 0;
+  const available = s.cashback_available ?? (cashback === null ? null : (Math.round(cashback * 100) - Math.round(redeemed * 100)) / 100);
+  const redemptions = s.cashback_redemptions || [];
 
   // Per-card cashback sits under the total, biggest first. Cashback earned on
   // something other than a card (so it belongs to no row) becomes an "Other"
@@ -129,7 +141,7 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
   const cents = (n) => Math.round(Number(n) * 100);
   let cashbackRows = [];
   if (cashback !== null) {
-    cashbackRows = (extras.cashbackByCard || [])
+    cashbackRows = (s.cashback_by_card || extras.cashbackByCard || [])
       .map((c) => ({ name: c.name, amount: Number(c.earned) || 0 }))
       .filter((c) => cents(c.amount) !== 0)
       .sort((a, b) => b.amount - a.amount);
@@ -138,6 +150,15 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
       cashbackRows.push({ name: t.otherCashback, amount: rest / 100 });
     }
   }
+
+  const redemptionSection = redemptions.length ? `
+    <section class="redemptions">
+      <h2>${t.cashbackHistory}</h2>
+      <table>
+        <thead><tr class="colhead"><th class="date">${t.date}</th><th>${t.note}</th><th class="amt">${t.amount}</th></tr></thead>
+        <tbody>${redemptions.map((r) => `<tr><td class="date">${esc(fmtDate(r.redeemed_on))}</td><td class="note">${esc(r.notes || "—")}</td><td class="amt">${money(r.amount)}</td></tr>`).join("")}</tbody>
+      </table>
+    </section>` : "";
 
   // One small style block per card so each table carries its own colors.
   const cardStyles = [];
@@ -239,6 +260,7 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum";
   }
+  .summary .value.shortfall { color: #b33a2b; }
   /* Per-card cashback: tight indented lines that read as a breakdown of the
      cashback figure above them, not as figures of their own. */
   .summary .row.hasbreakdown { padding-bottom: 6px; }
@@ -264,6 +286,7 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
   }
 
   section { margin: 26px 0 0; }
+  h2 { font-size: 14px; margin: 0 0 10px; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 
   /* Card title row: keep it glued to the column headers and first data rows so a
@@ -298,7 +321,7 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
 
   .date { white-space: nowrap; color: #0d0b09; }
   .cat { color: #6b7280; }
-  .note { color: #6b7280; }
+  .note { color: #6b7280; overflow-wrap: anywhere; }
   .amt {
     text-align: right;
     white-space: nowrap;
@@ -324,17 +347,21 @@ export function writeStatement(win, s, lang = "en", extras = {}) {
       <span class="label">${t.totalOwed}</span>
       <span class="figure">${money(s.total_owed)}</span>
     </div>
-    ${cashback === null ? "" : `<div class="row${cashbackRows.length ? " hasbreakdown" : ""}">
+    ${cashback === null ? "" : `<div class="row">
+      <span class="label">${t.cashbackAvailable}</span>
+      <span class="value${Number(available) < 0 ? " shortfall" : ""}">${money(available)}</span>
+    </div><div class="row${cashbackRows.length ? " hasbreakdown" : ""}">
       <span class="label">${t.cashback}</span>
       <span class="value">${money(cashback)}</span>
     </div>` + cashbackRows.map((c) => `
     <div class="row cardline">
       <span class="cardlabel"><span class="dot" style="background: ${colorOf({ card_name: c.name })}"></span><span class="name">${esc(c.name)}</span></span>
       <span class="cardvalue">${money(c.amount)}</span>
-    </div>`).join("")}
+    </div>`).join("") + `<div class="row"><span class="label">${t.cashbackRedeemed}</span><span class="value">${money(redeemed)}</span></div>`}
   </div>
+  ${redemptionSection}
   ${s.cards.length ? cardSections : `<p class="empty">${t.nothing}</p>`}
-  <footer>${t.footer}</footer>
+  <footer>${t.footer}${cashback === null ? "" : ` ${t.cashbackFooter}`}</footer>
 </body></html>`;
 
   win.document.write(html);

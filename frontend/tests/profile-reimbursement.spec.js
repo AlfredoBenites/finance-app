@@ -95,7 +95,7 @@ test("confirmation posts the selected profile and local date, blocks duplicate c
   await expect(page.getByRole("button", { name: "Mark all as reimbursed", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("cell", { name: "Other Me" }).click();
-  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Other (me)");
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText("Other (me)");
   await expect(page.getByText("0 unpaid transactions", { exact: true })).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
 });
@@ -130,7 +130,7 @@ test("a late summary cannot replace the selected profile's count", async ({ page
   await page.getByRole("cell", { name: "Other Me" }).click();
   await expect(page.getByText("0 unpaid transactions", { exact: true })).toBeVisible();
   state.releaseSummary();
-  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Other (me)");
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText("Other (me)");
   await expect(page.getByText("0 unpaid transactions", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark all as reimbursed", exact: true })).toBeDisabled();
 });

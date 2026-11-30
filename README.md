@@ -45,6 +45,9 @@ Use a demo account with seeded (non-real) data — never real financial data. --
 - **Profiles** — track different people's spending separately (they can share the
   same cards); mark one profile as "me" for a true personal net worth. Share a
   profile read-only with someone by email so they can see what they owe.
+- **Cashback redemptions** — record cashback already given to a profile, with an
+  amount, date, optional note, and undoable history. Available cashback is earned
+  minus redeemed; PDF statements show both totals and the redemption history.
 - **Credit cards** — shared across profiles, balances derived from transactions,
   per-category cashback rules that auto-fill on the expense form, statement/due
   days with reminders, and per-card color used throughout the UI.
@@ -107,7 +110,7 @@ A few problems that were more interesting than they first looked:
   manual override as an escape hatch.
 - **Money math you can trust.** Calculations run in integer cents to avoid
   floating-point drift, live in pure, separately tested functions, and are
-  covered by a backend test suite (149 tests).
+  covered by a backend test suite, including isolated PostgreSQL checks.
 
 ## Getting started
 
@@ -143,14 +146,51 @@ npm run dev
 
 App runs at `http://localhost:5173`.
 
+### Cashback UI demo
+
+An optional local demonstration uses fictional profiles and an in-memory API.
+It runs independently of the backend and does not connect to Supabase.
+
+```bash
+cd frontend
+npm install
+npm run demo:cashback
+```
+
+The demo runs at `http://127.0.0.1:5173/profiles` and resets on restart.
+Port 5173 must be available.
+
+For normal development, use `npm run dev` and the backend with a development
+Supabase project. A database already up to
+migration 038 needs `backend/migrations/039_cashback_redemptions.sql` applied
+before using this feature. New databases need all migrations in numeric order.
+Apply migration 039 before deploying the matching backend.
+
+The existing cashback attribution rules are preserved: a profile shows its own
+earnings plus cashback other profiles redirect to it; a redirecting source keeps
+its own earnings visible for reference. Redemptions belong to the selected
+profile and do not change another profile's history or account/bucket balances.
+If later expense corrections reduce earned cashback below prior redemptions,
+the negative available balance stays visible and new redemptions are blocked.
+
 ## Testing
 
 ```bash
 cd backend
-pytest tests -q      # 149 tests: auth, ownership, calculations, endpoints
+pytest tests -q      # auth, ownership, calculations, endpoints
 ```
 
-The profiles reimbursement browser checks use synthetic sessions and mocked APIs:
+Optional PostgreSQL integration tests run migration 039 against a disposable
+local database, including concurrent requests, ownership checks, and public-role
+access denial. They never use Supabase or a configured database URL:
+
+```bash
+cd backend
+pip install -r requirements-integration.txt  # supported Linux/macOS Python wheels
+pytest tests -q
+```
+
+The profile reimbursement, cashback redemption, and PDF browser checks use synthetic sessions and mocked APIs:
 
 ```bash
 cd frontend

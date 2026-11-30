@@ -87,6 +87,12 @@ export const profilesApi = {
     request(`/api/profiles/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   remove: (id) => request(`/api/profiles/${id}`, { method: "DELETE" }),
   summary: (id) => request(`/api/profiles/${id}/summary`),
+  redeemCashback: (id, data) => request(`/api/profiles/${id}/cashback-redemptions`, {
+    method: "POST", body: JSON.stringify(data),
+  }),
+  undoCashbackRedemption: (id, redemptionId) => request(
+    `/api/profiles/${id}/cashback-redemptions/${redemptionId}`, { method: "DELETE" }
+  ),
   statement: (id) => request(`/api/profiles/${id}/statement`),
   makePrimary: (id) => request(`/api/profiles/${id}/make-primary`, { method: "POST" }),
   reimburseAll: (id, paidBackDate) => request(`/api/profiles/${id}/reimburse-all`, {
