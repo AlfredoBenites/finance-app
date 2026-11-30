@@ -11,10 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import get_current_user_id
 from app.database import supabase, fetch_all
-from app.db_errors import is_foreign_key_violation
+from app.db_errors import is_check_violation, is_foreign_key_violation
 from app.services import calculations as calc
 
 from app.models.profile import Profile, ProfileCreate, ProfileReimbursement, ProfileUpdate
+from app.models.cashback_redemption import CashbackRedemption, CashbackRedemptionCreate
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
@@ -137,7 +138,7 @@ def delete_profile(profile_id: str, user_id: str = Depends(get_current_user_id))
         if is_foreign_key_violation(e):
             raise HTTPException(
                 status_code=409,
-                detail="Profile has transactions. Delete or reassign them first.",
+                detail="Profile has transactions or cashback redemptions. Remove or reassign them first.",
             )
         raise
     if not result.data:
@@ -272,12 +273,27 @@ def profile_summary(profile_id: str, user_id: str = Depends(get_current_user_id)
     ]
     cashback_by_card.sort(key=lambda d: -(d["earned"] + d["pending"]))
 
+    redemptions = fetch_all(
+        lambda: supabase.table("cashback_redemptions").select("*")
+        .eq("owner_id", user_id).eq("profile_id", profile_id)
+        .order("redeemed_on", desc=True).order("created_at", desc=True)
+    )
+    earned = calc.cashback_earned(cashback_txns)
+    redeemed = sum((calc._dec(r["amount"]) for r in redemptions), Decimal("0"))
+
     return {
         "profile": viewed,
         "total_owed": float(total_owed),
         "total_paid": float(total_paid),
         "total_unpaid": float(total_unpaid),
-        "cashback_earned": float(calc.cashback_earned(cashback_txns)),
+        "cashback_earned": float(earned),
+        "cashback_redeemed": float(redeemed),
+        # Keep negative values visible if earnings are later corrected below
+        # an existing redemption; never silently lose that discrepancy.
+        "cashback_available": float(earned - redeemed),
+        "cashback_redemptions": [
+            CashbackRedemption.model_validate(r).model_dump(mode="json") for r in redemptions
+        ],
         "cashback_pending": float(calc.cashback_pending(cashback_txns)),
         "cards_used": cards_used,
         "debt_by_card": debt_by_card,
@@ -286,27 +302,67 @@ def profile_summary(profile_id: str, user_id: str = Depends(get_current_user_id)
     }
 
 
+@router.post("/{profile_id}/cashback-redemptions", response_model=CashbackRedemption, status_code=201)
+def record_cashback_redemption(
+    profile_id: str,
+    payload: CashbackRedemptionCreate,
+    user_id: str = Depends(get_current_user_id),
+):
+    get_profile(profile_id, user_id)
+    data = payload.model_dump(mode="json")
+    data["notes"] = (data.get("notes") or "").strip() or None
+    data.update(owner_id=user_id, profile_id=profile_id)
+
+    def existing_request():
+        rows = (supabase.table("cashback_redemptions").select("*")
+                .eq("owner_id", user_id).eq("request_id", str(payload.request_id)).execute().data)
+        if not rows:
+            return None
+        row = rows[0]
+        if (row["profile_id"] != profile_id
+                or calc._dec(row["amount"]) != payload.amount
+                or row["redeemed_on"] != data["redeemed_on"]
+                or row.get("notes") != data["notes"]):
+            raise HTTPException(status_code=409, detail="This request was already used for a different redemption")
+        return row
+
+    previous = existing_request()
+    if previous:
+        return previous
+    summary = profile_summary(profile_id, user_id)
+    if payload.amount > calc._dec(summary["cashback_available"]):
+        raise HTTPException(status_code=400, detail="Amount exceeds available cashback. Refresh the profile and try again.")
+    try:
+        return supabase.table("cashback_redemptions").insert(data).execute().data[0]
+    except APIError as e:
+        # Another identical request can finish while we are checking the balance.
+        previous = existing_request()
+        if previous:
+            return previous
+        if is_check_violation(e):
+            raise HTTPException(status_code=400, detail="Amount exceeds available cashback. Refresh the profile and try again.")
+        if is_foreign_key_violation(e):
+            raise HTTPException(status_code=404, detail="Profile not found")
+        raise
+
+
+@router.delete("/{profile_id}/cashback-redemptions/{redemption_id}", status_code=204)
+def undo_cashback_redemption(profile_id: str, redemption_id: str, user_id: str = Depends(get_current_user_id)):
+    get_profile(profile_id, user_id)
+    result = (supabase.table("cashback_redemptions").delete()
+              .eq("id", redemption_id).eq("profile_id", profile_id)
+              .eq("owner_id", user_id).execute())
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Cashback redemption not found")
+    return None
+
+
 @router.get("/{profile_id}/statement")
 def profile_statement(profile_id: str, user_id: str = Depends(get_current_user_id)):
     """What this profile still owes, per card, with the unpaid charges behind each
     total. The frontend turns this into a printable statement to share."""
-    profile = (
-        supabase.table(TABLE)
-        .select("name")
-        .eq("id", profile_id)
-        .eq("owner_id", user_id)
-        .execute()
-    )
-    if not profile.data:
-        raise HTTPException(status_code=404, detail="Profile not found")
-
-    txns = fetch_all(
-        lambda: supabase.table("transactions")
-        .select("*")
-        .eq("profile_id", profile_id)
-        .eq("owner_id", user_id)
-        .order("transaction_date")
-    )
+    summary = profile_summary(profile_id, user_id)
+    txns = sorted(summary["transactions"], key=lambda t: (t["transaction_date"], t["id"]))
     card_names = {
         c["id"]: c["name"]
         for c in supabase.table("credit_cards").select("id, name").eq("owner_id", user_id).execute().data
@@ -343,8 +399,12 @@ def profile_statement(profile_id: str, user_id: str = Depends(get_current_user_i
         c["owed"] = float(c["owed"])
 
     return {
-        "profile_name": profile.data[0]["name"],
+        "profile_name": summary["profile"]["name"],
         "generated_on": date.today().isoformat(),
         "total_owed": sum(c["owed"] for c in cards),
         "cards": cards,
+        **{key: summary[key] for key in (
+            "cashback_earned", "cashback_redeemed", "cashback_available",
+            "cashback_redemptions", "cashback_by_card",
+        )},
     }

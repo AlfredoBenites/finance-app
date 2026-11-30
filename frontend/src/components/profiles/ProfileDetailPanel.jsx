@@ -1,4 +1,5 @@
 import { SlideOver, StatCard, Button, Amount, Banner, Field, Select, Input, cn } from "../ui";
+import CashbackRedemptions from "./CashbackRedemptions";
 
 // One "name … amount" row for the by-card breakdowns.
 function CardRow({ name, children }) {
@@ -43,6 +44,7 @@ export default function ProfileDetailPanel({
   reimbursing,
   reimbursementError,
   reimbursementMessage,
+  onCashbackChanged,
   onDelete,
   open,
   onClose,
@@ -72,9 +74,9 @@ export default function ProfileDetailPanel({
               <div className="grid grid-cols-2 gap-3">
                 <StatCard label="Still unpaid" value={<Amount value={summary.total_unpaid} />} tone="danger" />
                 <StatCard
-                  label="Cashback earned"
-                  value={<Amount value={summary.cashback_earned} />}
-                  tone="green"
+                  label="Cashback available"
+                  value={<Amount value={summary.cashback_available ?? summary.cashback_earned} />}
+                  tone={summary.cashback_available < 0 ? "danger" : "green"}
                 />
               </div>
 
@@ -91,6 +93,7 @@ export default function ProfileDetailPanel({
               </Section>
 
               <Section title="Cashback by card" divider>
+                <p className="text-xs text-muted mb-2">Lifetime earned and pending. Redemptions use the profile total.</p>
                 {summary.cashback_by_card.length === 0 ? (
                   <p className="text-sm text-muted">No cashback yet.</p>
                 ) : (
@@ -102,6 +105,7 @@ export default function ProfileDetailPanel({
                   ))
                 )}
               </Section>
+              <CashbackRedemptions key={p.id} profile={p} summary={summary} onChanged={onCashbackChanged} />
             </>
           )}
 

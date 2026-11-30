@@ -33,6 +33,7 @@ export default function ProfilesPage() {
   const [shares, setShares] = useState([]);
   const [shareEmail, setShareEmail] = useState("");
   const detailRequest = useRef(0);
+  const selectedProfile = useRef(null);
   const reimbursementInFlight = useRef(false);
   const [reimbursing, setReimbursing] = useState(false);
   const [reimbursementError, setReimbursementError] = useState(null);
@@ -55,6 +56,7 @@ export default function ProfilesPage() {
 
   async function openDetail(profile) {
     const requestId = ++detailRequest.current;
+    selectedProfile.current = profile.id;
     setDetailId(profile.id);
     setDetailOpen(true);
     setSummary(null);
@@ -109,6 +111,13 @@ export default function ProfilesPage() {
       reimbursementInFlight.current = false;
       setReimbursing(false);
     }
+  }
+
+  async function refreshCashback(profileId) {
+    if (selectedProfile.current !== profileId) return;
+    const requestId = detailRequest.current;
+    const data = await profilesApi.summary(profileId);
+    if (requestId === detailRequest.current) setSummary(data);
   }
 
   async function handleAdd(e) {
@@ -181,16 +190,14 @@ export default function ProfilesPage() {
     }
     try {
       setError(null);
-      // The statement itself, plus the cards (for each card's color). Cashback
-      // comes from the summary already loaded for the open panel.
+      // The statement endpoint supplies fresh cashback totals and redemption
+      // history; printing must not depend on an older panel summary.
       const [s, cards] = await Promise.all([
         profilesApi.statement(detailId),
         creditCardsApi.list().catch(() => []), // colors are decoration; don't fail the print
       ]);
       writeStatement(win, s, statementLangByProfile[detailId] || "en", {
         cards,
-        cashback: summary?.cashback_earned ?? null,
-        cashbackByCard: summary?.cashback_by_card ?? [],
       });
     } catch (e) {
       win.close();
@@ -298,6 +305,7 @@ export default function ProfilesPage() {
         reimbursing={reimbursing}
         reimbursementError={reimbursementError}
         reimbursementMessage={reimbursementMessage}
+        onCashbackChanged={refreshCashback}
         onDelete={handleDelete}
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
